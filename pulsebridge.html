@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PulseBridge — Community Health & Wellness</title>
+  <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-sA+e2m1Rjv8Qx0z3a6ZkV3l0w0cVx9M4f5g9g6i3m6M=" crossorigin="" />
+
+  <style>
+    :root{
+      --teal:#2aa7a0;
+      --coral:#ff7f66;
+      --light-orange:#ffd1a9;
+      --bg:#fcfbf9;
+      --card:#ffffff;
+      --muted:#6b6b6b;
+      --radius:14px;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    html,body,#app{height:100%;}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#fff);color:#222}
+    /* Top bar */
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);border-bottom:1px solid rgba(0,0,0,.03);}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--teal),var(--coral));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+    h1{font-size:16px;margin:0}
+    .tagline{font-size:12px;color:var(--muted)}
+
+    /* layout */
+    .content{padding:12px;display:grid;grid-template-rows:1fr auto;gap:12px;min-height:calc(100% - 74px)}
+    .home-grid{display:grid;grid-template-columns:1fr;gap:12px}
+
+    .card{background:var(--card);border-radius:var(--radius);padding:12px;box-shadow:0 6px 18px rgba(18,24,28,0.06)}
+    .status{display:flex;align-items:center;gap:12px}
+    .status-dot{width:14px;height:14px;border-radius:50%}
+    .status-safe{background:#32d39a}
+    .status-caution{background:#ffb020}
+    .status-alert{background:#ff6b6b}
+
+    .small{font-size:13px;color:var(--muted)}
+    .metrics{display:flex;gap:12px;margin-top:8px}
+    .metric{flex:1}
+
+    /* map */
+    #map{height:340px;border-radius:12px;overflow:hidden}
+
+    /* report form */
+    .form-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+    .pill{padding:8px 12px;border-radius:999px;border:1px solid rgba(0,0,0,.05);cursor:pointer}
+    .pill.selected{background:var(--teal);color:#fff;border-color:transparent}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;background:var(--coral);color:white;border:none;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid rgba(0,0,0,.06)}
+
+    /* bottom nav */
+    .bottom-nav{display:flex;gap:6px;padding:10px;background:transparent;position:sticky;bottom:0}
+    .nav-item{flex:1;background:var(--card);border-radius:12px;padding:10px;text-align:center;font-size:13px;color:var(--muted);box-shadow:0 6px 12px rgba(18,24,28,0.04);}
+    .nav-item.active{background:linear-gradient(90deg,var(--teal),var(--coral));color:white}
+
+    /* feed */
+    .feed{display:flex;flex-direction:column;gap:10px;max-height:360px;overflow:auto;padding-right:6px}
+    .feed .tip{padding:10px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(250,250,250,.95));}
+
+    /* responsive */
+    @media(min-width:720px){
+      .content{max-width:980px;margin:0 auto}
+      .home-grid{grid-template-columns:2fr 1fr}
+      #map{height:420px}
+    }
+
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo">PB</div>
+        <div>
+          <h1>PulseBridge</h1>
+          <div class="tagline">Stay Informed. Stay Connected. Stay Well.</div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div class="small">Local status</div>
+        <div id="zone-label" style="font-weight:600">Checking…</div>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="home-grid">
+        <div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div class="small">Current conditions</div>
+                <div style="font-weight:700" id="weather-summary">—</div>
+              </div>
+              <div style="text-align:right">
+                <div class="small">AQI</div>
+                <div id="aqi-value" style="font-weight:700">—</div>
+              </div>
+            </div>
+
+            <div class="metrics">
+              <div class="metric small">
+                <div>Temperature</div>
+                <div id="temp">—</div>
+              </div>
+              <div class="metric small">
+                <div>Humidity</div>
+                <div id="humid">—</div>
+              </div>
+              <div class="metric small">
+                <div>Advisories</div>
+                <div id="advisories">None</div>
+              </div>
+            </div>
+
+            <hr style="margin:12px 0;border:none;border-top:1px solid rgba(0,0,0,0.04)" />
+
+            <div class="small">Nearby reports</div>
+            <div id="nearby-reports" style="margin-top:8px">No reports nearby.</div>
+
+          </div>
+
+          <div class="card" style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div class="small">Interactive Map</div>
+                <div style="font-weight:700">Community Reports & Nearby Help</div>
+              </div>
+              <div><button id="center-map" class="btn-ghost">Center</button></div>
+            </div>
+            <div id="map"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="small">Report Symptoms (anonymous)</div>
+            <div style="font-weight:700">Tell the community how you feel</div>
+
+            <div class="form-row" style="margin-top:10px">
+              <div class="pill" data-value="fever">Fever</div>
+              <div class="pill" data-value="cough">Cough</div>
+              <div class="pill" data-value="fatigue">Fatigue</div>
+              <div class="pill" data-value="breath">Breath</div>
+              <div class="pill" data-value="other">Other</div>
+            </div>
+
+            <textarea id="report-note" placeholder="Optional note (symptom details, when started)…" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(0,0,0,.06);min-height:80px"></textarea>
+
+            <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+              <input type="checkbox" id="attach-location" checked /> <label for="attach-location" class="small">Attach my approximate location</label>
+            </div>
+
+            <div style="margin-top:10px;display:flex;gap:8px">
+              <button id="submit-report" class="btn">Send Report</button>
+              <button id="clear-local" class="btn-ghost">Clear saved</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:12px">
+            <div class="small">Nearby Help</div>
+            <div style="font-weight:700;margin-bottom:8px">Hospitals, Clinics & Pharmacies</div>
+            <div id="nearby-help-list" class="small">Searching…</div>
+          </div>
+
+          <div class="card" style="margin-top:12px">
+            <div class="small">Wellness Feed</div>
+            <div style="font-weight:700;margin-bottom:8px">Tips for your area</div>
+            <div id="feed" class="feed"></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="small">Permissions: Map & Notifications are requested on first run.</div>
+        <div style="font-size:12px;color:var(--muted)">PulseBridge • v1.0</div>
+      </div>
+    </div>
+
+    <div class="bottom-nav" role="navigation">
+      <div class="nav-item active" data-tab="home">Home</div>
+      <div class="nav-item" data-tab="map">Map</div>
+      <div class="nav-item" data-tab="report">Report</div>
+      <div class="nav-item" data-tab="feed">Feed</div>
+    </div>
+  </div>
+
+  <!-- Service worker source embedded and registered via blob -->
+  <script type="text/service-worker">
+    self.addEventListener('install', function(evt){
+      self.skipWaiting();
+    });
+    self.addEventListener('activate', function(evt){
+      self.clients.claim();
+    });
+    self.addEventListener('push', function(evt){
+      let data = {};
+      try{data = evt.data.json()}catch(e){}
+      const title = data.title || 'PulseBridge Alert';
+      const options = {body: data.body || 'Community health update', icon: '', badge: ''};
+      evt.waitUntil(self.registration.showNotification(title, options));
+    });
+    self.addEventListener('notificationclick', function(evt){
+      evt.notification.close();
+      evt.waitUntil(clients.openWindow('/'));
+    });
+  </script>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-o9N1j7g9f3Y3fsa8x4u5r3q3a3t8d6f0a3b9f3b9f3a=" crossorigin=""></script>
+
+  <script>
+    /***********************
+     * CONFIGURATION
+     ***********************/
+    const CONFIG = {
+      OPENWEATHER_API_KEY: 'ad3ca5856644dcfcc01299596b32fede', 
+      BACKEND_REPORT_URL: "http://localhost:5000/api/reports", // <-- your backend endpoint to accept POST reports
+      NEARBY_SEARCH_RADIUS_M: 5000,
+      MIN_REPORT_DISPLAY_DISTANCE_M: 5,
+    };
+
+    // Utility: convert degrees to radians (for simple distance calc)
+    function haversineDistance([lat1,lon1],[lat2,lon2]){
+      const toRad = r=>r*Math.PI/180;
+      const R = 6371000;
+      const dLat = toRad(lat2-lat1);
+      const dLon = toRad(lon2-lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+      const c = 2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+      return R*c;
+    }
+
+    /***********************
+     * App state
+     ***********************/
+    const state = {
+      lat: null,
+      lon: null,
+      map: null,
+      markers: [],
+      reports: [],
+      savedReportsQueue: JSON.parse(localStorage.getItem('pb_saved_reports')||'[]')
+    };
+
+    /***********************
+     * Initialize Map
+     ***********************/
+    function initMap(){
+      state.map = L.map('map', {zoomControl:true, attributionControl:true}).setView([20.5937,78.9629],5);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(state.map);
+
+      // marker for user
+      state.userMarker = L.circleMarker([0,0],{radius:8,fillColor:getComputedStyle(document.documentElement).getPropertyValue('--teal').trim()||'#2aa7a0',color:'#fff',weight:2}).addTo(state.map).setStyle({display:'none'});
+    }
+
+    /***********************
+     * Location & weather
+     ***********************/
+    async function updateLocationAndWeather(){
+      if(!navigator.geolocation){
+        alert('Geolocation not supported in your browser');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(async pos=>{
+        const {latitude:lat,longitude:lon} = pos.coords;
+        state.lat = lat; state.lon = lon;
+        state.userMarker.setLatLng([lat,lon]).setStyle({display:'block'});
+        state.map.setView([lat,lon],13);
+        document.getElementById('zone-label').innerText = 'Determining…';
+
+        // Fetch OpenWeather current weather
+        if(CONFIG.OPENWEATHER_API_KEY && CONFIG.OPENWEATHER_API_KEY !== 'YOUR_OPENWEATHER_API_KEY_HERE'){
+          try{
+            const weatherRes = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${CONFIG.OPENWEATHER_API_KEY}`);
+            const weather = await weatherRes.json();
+            document.getElementById('weather-summary').innerText = `${weather.weather?.[0]?.main || '—'} • ${weather.weather?.[0]?.description || ''}`;
+            document.getElementById('temp').innerText = `${Math.round(weather.main.temp)} °C`;
+            document.getElementById('humid').innerText = `${weather.main.humidity} %`;
+
+            // air quality
+            const aqiRes = await fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${CONFIG.OPENWEATHER_API_KEY}`);
+            const aqi = await aqiRes.json();
+            const aqiVal = aqi.list?.[0]?.main?.aqi || null; // 1-5
+            let aqiText = '—';
+            if(aqiVal){
+              const map = {1:'Good',2:'Fair',3:'Moderate',4:'Poor',5:'Very Poor'};
+              aqiText = `${map[aqiVal]} (${aqiVal})`;
+              document.getElementById('aqi-value').innerText = aqiText;
+            }
+
+            generateFeedTips(aqiVal, weather.main.temp);
+            determineZone(aqiVal, weather.main.temp);
+          }catch(e){
+            console.warn('weather error',e);
+            document.getElementById('weather-summary').innerText = 'Unavailable';
+          }
+        } else {
+          document.getElementById('weather-summary').innerText = 'Add API key to fetch';
+          document.getElementById('aqi-value').innerText = '—';
+          generateFeedTips(null,null);
+          determineZone(null,null);
+        }
+
+        // fetch nearby reports (localStorage) and show nearest
+        refreshReportsOnMap();
+        fetchNearbyHelp();
+
+      }, err=>{
+        console.error(err);
+        alert('Please allow location access for PulseBridge to work correctly.');
+      },{enableHighAccuracy:true,maximumAge:0});
+    }
+
+    /***********************
+     * Zone determination (simple heuristic)
+     ***********************/
+    function determineZone(aqi, temp){
+      // simple rules: if aqi >=4 -> Alert, temp >=40 -> Caution
+      let zone='Safe';
+      if(aqi>=4 || temp>=40) zone='Alert';
+      else if(aqi>=3 || temp>=35) zone='Caution';
+      document.getElementById('zone-label').innerText = zone;
+      const dot = document.createElement('span');
+    }
+
+    /***********************
+     * Reports storage & handling
+     ***********************/
+    function getSavedReports(){
+      return JSON.parse(localStorage.getItem('pb_reports')||'[]');
+    }
+    function saveReportLocal(report){
+      const arr = getSavedReports();
+      arr.push(report);
+      localStorage.setItem('pb_reports', JSON.stringify(arr));
+      state.reports = arr;
+      refreshReportsOnMap();
+    }
+
+    async function sendReportToBackend(report){
+      try{
+        const res = await fetch(CONFIG.BACKEND_REPORT_URL, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
+        if(!res.ok) throw new Error('bad response');
+        return true;
+      }catch(e){
+        console.warn('report submit failed, queued locally',e);
+        state.savedReportsQueue.push(report);
+        localStorage.setItem('pb_saved_reports', JSON.stringify(state.savedReportsQueue));
+        return false;
+      }
+    }
+
+    function refreshReportsOnMap(){
+      // clear markers
+      state.markers.forEach(m=>state.map.removeLayer(m));
+      state.markers = [];
+
+      const reports = getSavedReports();
+      state.reports = reports;
+      const nearby = [];
+      reports.forEach(r=>{
+        if(r.lat && r.lon){
+          const marker = L.marker([r.lat,r.lon]).addTo(state.map).bindPopup(`<b>${r.symptoms.join(', ')}</b><div style='font-size:12px;margin-top:6px'>${(r.note||'').slice(0,120)}</div>`);
+          state.markers.push(marker);
+          if(state.lat && haversineDistance([state.lat,state.lon],[r.lat,r.lon]) <= CONFIG.NEARBY_SEARCH_RADIUS_M){
+            nearby.push(r);
+          }
+        }
+      });
+      document.getElementById('nearby-reports').innerText = nearby.length ? `${nearby.length} reports within ${CONFIG.NEARBY_SEARCH_RADIUS_M/1000} km` : 'No reports nearby.';
+    }
+
+    /***********************
+     * Nearby help via Nominatim (OpenStreetMap)
+     ***********************/
+    async function fetchNearbyHelp(){
+      const container = document.getElementById('nearby-help-list');
+      container.innerHTML = 'Searching nearby help…';
+      if(!state.lat || !state.lon){ container.innerText = 'Location required'; return; }
+
+      // Nominatim search for hospitals & pharmacies
+      try{
+        const q = `https://nominatim.openstreetmap.org/search.php?q=hospital+near+${state.lat},${state.lon}&format=jsonv2&limit=6`;
+        const resp = await fetch(q, {headers:{'Accept':'application/json'}});
+        const hospitals = await resp.json();
+
+        const pharm = await fetch(`https://nominatim.openstreetmap.org/search.php?q=pharmacy+near+${state.lat},${state.lon}&format=jsonv2&limit=6`).then(r=>r.json());
+        const merged = [...hospitals,...pharm].slice(0,6);
+        if(!merged.length){ container.innerText = 'No nearby help found.'; return; }
+        container.innerHTML = '';
+        merged.forEach(item=>{
+          const div = document.createElement('div');
+          div.style.padding='8px 0';
+          div.innerHTML = `<div style='font-weight:700'>${item.display_name.split(',')[0]}</div><div class='small'>${item.type} • ${Math.round(haversineDistance([state.lat,state.lon],[parseFloat(item.lat),parseFloat(item.lon)])/1000*10)/10} km</div>`;
+          container.appendChild(div);
+
+          const pin = L.circleMarker([parseFloat(item.lat),parseFloat(item.lon)],{radius:6,fillColor:'orange',color:'#fff',weight:1}).addTo(state.map);
+          state.markers.push(pin);
+        });
+      }catch(e){
+        container.innerText = 'Error searching nearby help.';
+        console.warn(e);
+      }
+    }
+
+    /***********************
+     * Wellness feed generation
+     ***********************/
+    function generateFeedTips(aqi,temp){
+      const feed = document.getElementById('feed'); feed.innerHTML='';
+      const tips = [];
+      if(aqi==null){ tips.push('Local air quality unknown — check official sources.'); }
+      else if(aqi>=4){ tips.push('AQI is poor — wear a mask outdoors and avoid strenuous activity.'); }
+      else if(aqi==3){ tips.push('AQI moderate — those with respiratory issues should be cautious.'); }
+      else tips.push('Air quality is good — enjoy outdoor activities responsibly.');
+
+      if(temp!=null){
+        if(temp>=40) tips.push('Heat alert — stay hydrated and avoid direct sun between 12–4pm.');
+        else if(temp>=32) tips.push('It is warm — drink water regularly.');
+      }
+
+      tips.push('If you feel unwell, report symptoms anonymously so the community can track patterns.');
+      tips.forEach(t=>{
+        const el = document.createElement('div'); el.className='tip'; el.innerText=t; feed.appendChild(el);
+      });
+    }
+
+    /***********************
+     * UI interactions: report submission
+     ***********************/
+    function setupReportForm(){
+      const pills = document.querySelectorAll('.pill');
+      const selected = new Set();
+      pills.forEach(p=>p.addEventListener('click', ()=>{
+        p.classList.toggle('selected');
+        const v=p.dataset.value; if(p.classList.contains('selected')) selected.add(v); else selected.delete(v);
+      }));
+
+      document.getElementById('submit-report').addEventListener('click', async ()=>{
+        if(selected.size===0){ alert('Please select at least one symptom.'); return; }
+        const note = document.getElementById('report-note').value.trim();
+        const attachLocation = document.getElementById('attach-location').checked;
+        let lat=null, lon=null;
+        if(attachLocation && state.lat && state.lon){ lat=state.lat; lon=state.lon; }
+        const report = {id:Date.now(), symptoms:Array.from(selected), note, lat, lon, createdAt:new Date().toISOString()};
+
+        // save locally and try to send
+        saveReportLocal(report);
+        const ok = await sendReportToBackend(report);
+        if(ok){ showToast('Report submitted'); }
+        else { showToast('Saved locally — will retry to send later'); }
+        // clear selections
+        pills.forEach(p=>p.classList.remove('selected')); selected.clear(); document.getElementById('report-note').value='';
+
+        // show push notification to the user (local)
+        localNotify('Thanks — report received', 'Your anonymous symptoms report has been recorded for community tracking.');
+      });
+
+      document.getElementById('clear-local').addEventListener('click', ()=>{ localStorage.removeItem('pb_reports'); localStorage.removeItem('pb_saved_reports'); state.savedReportsQueue=[]; refreshReportsOnMap(); showToast('Local reports cleared'); });
+    }
+
+    /***********************
+     * Small UI helpers
+     ***********************/
+    function showToast(msg){
+      const t = document.createElement('div'); t.innerText = msg; t.style.position='fixed'; t.style.right='16px'; t.style.bottom='84px'; t.style.padding='10px 14px'; t.style.background='rgba(0,0,0,0.75)'; t.style.color='white'; t.style.borderRadius='10px'; document.body.appendChild(t);
+      setTimeout(()=>t.remove(),3000);
+    }
+
+    async function localNotify(title,body){
+      if('Notification' in window && Notification.permission === 'granted'){
+        const reg = await navigator.serviceWorker.getRegistration();
+        if(reg && reg.showNotification) reg.showNotification(title,{body});
+        else new Notification(title,{body});
+      }
+    }
+
+    /***********************
+     * Register service worker built from embedded script
+     ***********************/
+    async function registerEmbeddedServiceWorker(){
+      if('serviceWorker' in navigator){
+        try{
+          const swSource = document.querySelector('script[type="text/service-worker"]').textContent;
+          const blob = new Blob([swSource], {type:'application/javascript'});
+          const url = URL.createObjectURL(blob);
+          await navigator.serviceWorker.register(url);
+          console.log('Service worker registered (embedded)');
+        }catch(e){console.warn('SW registration failed',e)}
+      }
+    }
+
+    /***********************
+     * Notifications permission
+     ***********************/
+    async function initNotifications(){
+      if(!('Notification' in window)) return;
+      if(Notification.permission === 'default'){
+        try{ await Notification.requestPermission(); }catch(e){}
+      }
+    }
+
+    /***********************
+     * Navigation: simple tab switching
+     ***********************/
+    function setupNavigation(){
+      const items = document.querySelectorAll('.nav-item');
+      items.forEach(it=>it.addEventListener('click', ()=>{
+        items.forEach(i=>i.classList.remove('active'));
+        it.classList.add('active');
+        const tab = it.dataset.tab;
+        // simple: scroll to area
+        if(tab==='map') document.getElementById('map').scrollIntoView({behavior:'smooth',block:'center'});
+        if(tab==='report') document.querySelector('.pill')?.scrollIntoView({behavior:'smooth',block:'center'});
+        if(tab==='feed') document.getElementById('feed').scrollIntoView({behavior:'smooth',block:'center'});
+      }));
+
+      document.getElementById('center-map').addEventListener('click', ()=>{ if(state.lat && state.lon) state.map.setView([state.lat,state.lon],13); });
+    }
+
+    /***********************
+     * Retry queue for saved reports
+     ***********************/
+    async function retrySavedQueue(){
+      const queue = JSON.parse(localStorage.getItem('pb_saved_reports')||'[]');
+      if(!queue.length) return;
+      const successIds = [];
+      for(const r of queue){
+        try{
+          const ok = await sendReportToBackend(r);
+          if(ok) successIds.push(r.id);
+        }catch(e){ }
+      }
+      const remaining = queue.filter(q=>!successIds.includes(q.id));
+      localStorage.setItem('pb_saved_reports', JSON.stringify(remaining));
+      state.savedReportsQueue = remaining;
+    }
+
+    /***********************
+     * Boot
+     ***********************/
+    (async function boot(){
+      initMap();
+      registerEmbeddedServiceWorker();
+      await initNotifications();
+      setupReportForm();
+      setupNavigation();
+
+      // try to update location and weather
+      updateLocationAndWeather();
+
+      // load any existing reports
+      refreshReportsOnMap();
+
+      // attempt to push any queued reports every 30s (if online)
+      setInterval(retrySavedQueue, 30000);
+
+      // if online, try queued
+      if(navigator.onLine) retrySavedQueue();
+
+    })();
+  </script>
+</body>
+</html>
